@@ -45,4 +45,7 @@ public class ChatTurn extends BaseEntity {
     @Column(name = "status", columnDefinition = "varchar(50)")
     private String status = "waiting";
 
+    @Column(name = "archived", nullable = false, columnDefinition = "boolean default false")
+    private boolean archived = false;
+
 }

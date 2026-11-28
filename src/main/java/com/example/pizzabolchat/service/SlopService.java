@@ -1,6 +1,8 @@
 package com.example.pizzabolchat.service;
 
 import com.example.pizzabolchat.dto.SlopDtos.AnswerEvent;
+import com.example.pizzabolchat.dto.SlopDtos.ChatHistory;
+import com.example.pizzabolchat.dto.SlopDtos.HistoryMessage;
 import com.example.pizzabolchat.dto.SlopDtos.MySlopDto;
 import com.example.pizzabolchat.dto.SlopDtos.SlopDto;
 import com.example.pizzabolchat.model.Chat;
@@ -16,6 +18,7 @@ import com.example.pizzabolchat.repository.ChatTurnRepository;
 import com.example.pizzabolchat.repository.MessageRepository;
 import com.example.pizzabolchat.repository.ProfileRepository;
 import com.example.pizzabolchat.repository.RatingRepository;
+import com.example.pizzabolchat.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -23,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +38,7 @@ public class SlopService {
     private static final int MAX_TOKENS = 7;
     private static final int MAX_RATING = 10;
     private static final int ANSWER_SECONDS = 60;
+    private static final int ARCHIVE_AFTER_HOURS = 24;
 
     private final ChatRepository chatRepository;
     private final ChatTurnRepository chatTurnRepository;
@@ -41,6 +46,7 @@ public class SlopService {
     private final MessageRepository messageRepository;
     private final RatingRepository ratingRepository;
     private final ProfileRepository profileRepository;
+    private final UserRepository userRepository;
     private final SimpMessagingTemplate messaging;
 
     @Transactional
@@ -86,23 +92,72 @@ public class SlopService {
 
     @Transactional(readOnly = true)
     public List<SlopDto> waiting() {
-        return chatTurnRepository.findByStatus("waiting").stream()
-                .filter(turn -> turn.getResponder() == null)
+        return chatTurnRepository
+                .findByStatusAndResponderIsNullAndDeadlineAtAfter(
+                        "waiting", OffsetDateTime.now().minusSeconds(2))
+                .stream()
                 .map(turn -> new SlopDto(turn.getId(), questionOf(turn), null))
+                .toList();
+    }
+
+    @Transactional
+    public List<MySlopDto> recent(User user) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime lastSeen = user.getLastSeenAt();
+
+        if (lastSeen == null || lastSeen.isBefore(now.minusHours(ARCHIVE_AFTER_HOURS))) {
+            chatTurnRepository.archiveOldByUserId(
+                    user.getId(), OffsetDateTime.now().minusHours(ARCHIVE_AFTER_HOURS));
+        }
+
+        user.setLastSeenAt(now);
+        userRepository.save(user);
+
+        return chatTurnRepository.findRecentByUserId(user.getId()).stream()
+                .map(this::toMySlopDto)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public List<MySlopDto> my(User user) {
         return chatTurnRepository.findByAskerIdOrderByIdDesc(user.getId()).stream()
-                .map(turn -> new MySlopDto(
+                .map(this::toMySlopDto)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChatHistory> history(User user) {
+        return chatTurnRepository.findHistoryByUserId(user.getId()).stream()
+                .map(turn -> new ChatHistory(
                         turn.getId(),
-                        questionOf(turn),
-                        answerOf(turn),
                         turn.getStatus(),
                         turn.getAnsweredAt(),
-                        turn.getResponder() != null))
+                        messageRepository.findByTurnIdOrderByIdAsc(turn.getId()).stream()
+                                .map(message -> new HistoryMessage(
+                                        message.getSender().getId().equals(turn.getAsker().getId())
+                                                ? "asker"
+                                                : "responder",
+                                        message.getContent(),
+                                        message.getCreatedAt()))
+                                .toList()))
                 .toList();
+    }
+
+    @Scheduled(fixedDelay = 3600000)
+    @Transactional
+    public void archiveOldTurns() {
+        chatTurnRepository.archiveAllOld(
+                OffsetDateTime.now().minusHours(ARCHIVE_AFTER_HOURS));
+    }
+
+    private MySlopDto toMySlopDto(ChatTurn turn) {
+        return new MySlopDto(
+                turn.getId(),
+                questionOf(turn),
+                answerOf(turn),
+                turn.getStatus(),
+                turn.getAnsweredAt(),
+                turn.getResponder() != null);
     }
 
     @Transactional

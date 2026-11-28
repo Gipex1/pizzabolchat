@@ -70,6 +70,28 @@ public class SlopController {
         }
     }
 
+    @GetMapping("/recent")
+    public ResponseEntity<?> recent(
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            return ResponseEntity.ok(slopService.recent(current(authHeader)));
+        } catch (AuthException e) {
+            return error(HttpStatus.UNAUTHORIZED, e.getMessage());
+        }
+    }
+
+    @GetMapping("/history")
+    public ResponseEntity<?> history(
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            return ResponseEntity.ok(slopService.history(current(authHeader)));
+        } catch (AuthException e) {
+            return error(HttpStatus.UNAUTHORIZED, e.getMessage());
+        }
+    }
+
     @PostMapping("/{id}/claim")
     public ResponseEntity<?> claim(
             @PathVariable Long id,

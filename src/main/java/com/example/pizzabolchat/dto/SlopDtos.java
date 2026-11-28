@@ -1,6 +1,7 @@
 package com.example.pizzabolchat.dto;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 public final class SlopDtos {
 
@@ -25,5 +26,12 @@ public final class SlopDtos {
 
     public record AnswerEvent(Long turnId, Long messageId, String question, String answer,
                               OffsetDateTime answeredAt) {
+    }
+
+    public record HistoryMessage(String role, String content, OffsetDateTime createdAt) {
+    }
+
+    public record ChatHistory(Long turnId, String status, OffsetDateTime answeredAt,
+                              List<HistoryMessage> messages) {
     }
 }
