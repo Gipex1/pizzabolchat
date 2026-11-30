@@ -142,7 +142,8 @@ public class SlopService {
                                                 ? "asker"
                                                 : "responder",
                                         message.getContent(),
-                                        message.getCreatedAt()))
+                                        message.getCreatedAt(),
+                                        message.getImageUrl()))
                                 .toList()))
                 .toList();
     }
@@ -174,7 +175,8 @@ public class SlopService {
                 answerOf(turn),
                 turn.getStatus(),
                 turn.getAnsweredAt(),
-                turn.getResponder() != null);
+                turn.getResponder() != null,
+                answerImageOf(turn));
     }
 
     @Transactional
@@ -197,8 +199,10 @@ public class SlopService {
     }
 
     @Transactional
-    public void answer(User user, Long turnId, String text) {
-        if (text == null || text.isBlank()) {
+    public void answer(User user, Long turnId, String text, String imageUrl) {
+        String normalizedText = text == null ? "" : text.trim();
+        String normalizedImageUrl = normalizeImageUrl(imageUrl);
+        if (normalizedText.isEmpty() && normalizedImageUrl == null) {
             throw new IllegalArgumentException("Ответ не может быть пустым");
         }
 
@@ -214,8 +218,9 @@ public class SlopService {
         answer.setChat(turn.getChat());
         answer.setSender(user);
         answer.setTurn(turn);
-        answer.setContent(text.trim());
-        answer.setMessageType("text");
+        answer.setContent(normalizedText);
+        answer.setImageUrl(normalizedImageUrl);
+        answer.setMessageType(normalizedImageUrl == null ? "text" : "image");
         answer = messageRepository.save(answer);
 
         turn.setStatus("answered");
@@ -225,7 +230,25 @@ public class SlopService {
         addTokens(user, 1);
 
         push(turn.getAsker(), "/queue/answers", new AnswerEvent(
-                turn.getId(), answer.getId(), questionOf(turn), answer.getContent(), turn.getAnsweredAt()));
+                turn.getId(), answer.getId(), questionOf(turn), answer.getContent(),
+                turn.getAnsweredAt(), answer.getImageUrl()));
+    }
+
+    private String normalizeImageUrl(String imageUrl) {
+        if (imageUrl == null || imageUrl.isBlank()) {
+            return null;
+        }
+        String url = imageUrl.trim();
+        if (url.length() > 2048) {
+            throw new IllegalArgumentException("Ссылка на картинку слишком длинная");
+        }
+        if (!url.startsWith("/api/slops/images/")
+                && !url.startsWith("/uploads/")
+                && !url.startsWith("http://")
+                && !url.startsWith("https://")) {
+            throw new IllegalArgumentException("Некорректная ссылка на картинку");
+        }
+        return url;
     }
 
     @Transactional
@@ -300,6 +323,17 @@ public class SlopService {
         return messageRepository
                 .findFirstByTurnIdAndSenderIdOrderByIdAsc(turn.getId(), turn.getResponder().getId())
                 .map(Message::getContent)
+                .filter(content -> content != null && !content.isBlank())
+                .orElse(null);
+    }
+
+    private String answerImageOf(ChatTurn turn) {
+        if (turn.getResponder() == null) {
+            return null;
+        }
+        return messageRepository
+                .findFirstByTurnIdAndSenderIdOrderByIdAsc(turn.getId(), turn.getResponder().getId())
+                .map(Message::getImageUrl)
                 .orElse(null);
     }
 

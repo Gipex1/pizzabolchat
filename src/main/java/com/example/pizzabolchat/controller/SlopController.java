@@ -5,11 +5,15 @@ import com.example.pizzabolchat.dto.SlopDtos.AskRequest;
 import com.example.pizzabolchat.dto.SlopDtos.RateRequest;
 import com.example.pizzabolchat.exception.AuthException;
 import com.example.pizzabolchat.model.User;
+import com.example.pizzabolchat.service.ImageStorageService;
 import com.example.pizzabolchat.service.RatingService;
 import com.example.pizzabolchat.service.SlopService;
 import com.example.pizzabolchat.service.UserService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,7 +22,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Map;
 
@@ -30,6 +36,7 @@ public class SlopController {
     private final SlopService slopService;
     private final UserService userService;
     private final RatingService ratingService;
+    private final ImageStorageService imageStorageService;
 
     @PostMapping
     public ResponseEntity<?> ask(
@@ -131,6 +138,34 @@ public class SlopController {
         }
     }
 
+    @PostMapping("/images")
+    public ResponseEntity<?> uploadImage(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestParam("file") MultipartFile file
+    ) {
+        try {
+            current(authHeader);
+            return ResponseEntity.ok(Map.of("url", imageStorageService.store(file)));
+        } catch (AuthException e) {
+            return error(HttpStatus.UNAUTHORIZED, e.getMessage());
+        } catch (IllegalStateException e) {
+            return error(HttpStatus.INTERNAL_SERVER_ERROR, e.getMessage());
+        } catch (IllegalArgumentException e) {
+            return error(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+    }
+
+    @GetMapping("/images/{filename:.+}")
+    public ResponseEntity<Resource> image(@PathVariable String filename) {
+        Resource resource = imageStorageService.load(filename);
+        if (resource == null) {
+            return ResponseEntity.notFound().build();
+        }
+        MediaType contentType = MediaTypeFactory.getMediaType(resource)
+                .orElse(MediaType.APPLICATION_OCTET_STREAM);
+        return ResponseEntity.ok().contentType(contentType).body(resource);
+    }
+
     @PostMapping("/{id}/answer")
     public ResponseEntity<?> answer(
             @PathVariable Long id,
@@ -138,7 +173,7 @@ public class SlopController {
             @RequestBody AnswerRequest request
     ) {
         try {
-            slopService.answer(current(authHeader), id, request.text());
+            slopService.answer(current(authHeader), id, request.text(), request.imageUrl());
             return ResponseEntity.ok(Map.of("message", "Ответ отправлен"));
         } catch (AuthException e) {
             return error(HttpStatus.UNAUTHORIZED, e.getMessage());
