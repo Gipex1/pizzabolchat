@@ -28,6 +28,9 @@ public class User extends BaseEntity {
     @Column(name = "last_seen_at")
     private LocalDateTime lastSeenAt = LocalDateTime.now();
 
+    @Column(name = "history_cleared_before_id")
+    private Long historyClearedBeforeId = 0L;
+
     @OneToOne(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @ToString.Exclude
     private Profile profile;

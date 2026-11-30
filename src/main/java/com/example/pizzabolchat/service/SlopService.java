@@ -111,21 +111,27 @@ public class SlopService {
         user.setLastSeenAt(now);
         userRepository.save(user);
 
-        return chatTurnRepository.findRecentByUserId(user.getId()).stream()
+        return chatTurnRepository
+                .findRecentByUserId(user.getId(), clearedBeforeId(user))
+                .stream()
                 .map(this::toMySlopDto)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public List<MySlopDto> my(User user) {
-        return chatTurnRepository.findByAskerIdOrderByIdDesc(user.getId()).stream()
+        return chatTurnRepository
+                .findMyByAskerId(user.getId(), clearedBeforeId(user))
+                .stream()
                 .map(this::toMySlopDto)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public List<ChatHistory> history(User user) {
-        return chatTurnRepository.findHistoryByUserId(user.getId()).stream()
+        return chatTurnRepository
+                .findHistoryByUserId(user.getId(), clearedBeforeId(user))
+                .stream()
                 .map(turn -> new ChatHistory(
                         turn.getId(),
                         turn.getStatus(),
@@ -139,6 +145,19 @@ public class SlopService {
                                         message.getCreatedAt()))
                                 .toList()))
                 .toList();
+    }
+
+    @Transactional
+    public void clearHistory(User user) {
+        Long maxId = chatTurnRepository.findMaxId();
+        user.setHistoryClearedBeforeId(maxId == null ? 0L : maxId);
+        userRepository.save(user);
+    }
+
+    private Long clearedBeforeId(User user) {
+        return user.getHistoryClearedBeforeId() == null
+                ? 0L
+                : user.getHistoryClearedBeforeId();
     }
 
     @Scheduled(fixedDelay = 3600000)

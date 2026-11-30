@@ -11,6 +11,7 @@ import com.example.pizzabolchat.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -97,6 +98,18 @@ public class SlopController {
     ) {
         try {
             return ResponseEntity.ok(slopService.history(current(authHeader)));
+        } catch (AuthException e) {
+            return error(HttpStatus.UNAUTHORIZED, e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/history")
+    public ResponseEntity<?> clearHistory(
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            slopService.clearHistory(current(authHeader));
+            return ResponseEntity.ok(Map.of("message", "История очищена"));
         } catch (AuthException e) {
             return error(HttpStatus.UNAUTHORIZED, e.getMessage());
         }

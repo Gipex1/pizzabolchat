@@ -18,18 +18,36 @@ public interface ChatTurnRepository extends JpaRepository<ChatTurn, Long> {
 
     List<ChatTurn> findByAskerIdOrderByIdDesc(Long askerId);
 
+    @Query("select t from ChatTurn t " +
+            "where t.asker.id = :askerId " +
+            "and t.id > :clearedBeforeId " +
+            "order by t.id desc")
+    List<ChatTurn> findMyByAskerId(
+            @Param("askerId") Long askerId,
+            @Param("clearedBeforeId") Long clearedBeforeId);
+
+    @Query("select max(t.id) from ChatTurn t")
+    Long findMaxId();
+
     List<ChatTurn> findByStatusAndResponderIsNullAndDeadlineAtAfter(
             String status, OffsetDateTime deadline);
 
     @Query("select t from ChatTurn t " +
             "where (t.asker.id = :userId or t.responder.id = :userId) " +
-            "and t.archived = false order by t.id desc")
-    List<ChatTurn> findRecentByUserId(@Param("userId") Long userId);
+            "and t.archived = false " +
+            "and t.id > :clearedBeforeId " +
+            "order by t.id desc")
+    List<ChatTurn> findRecentByUserId(
+            @Param("userId") Long userId,
+            @Param("clearedBeforeId") Long clearedBeforeId);
 
     @Query("select t from ChatTurn t " +
             "where (t.asker.id = :userId or t.responder.id = :userId) " +
+            "and t.id > :clearedBeforeId " +
             "order by t.id desc")
-    List<ChatTurn> findHistoryByUserId(@Param("userId") Long userId);
+    List<ChatTurn> findHistoryByUserId(
+            @Param("userId") Long userId,
+            @Param("clearedBeforeId") Long clearedBeforeId);
 
     @Modifying
     @Query("update ChatTurn t set t.archived = true " +
