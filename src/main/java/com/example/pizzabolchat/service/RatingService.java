@@ -34,9 +34,8 @@ public class RatingService {
         User ratedUser = turn.getResponder();
         Chat chat = turn.getChat();
 
-        if (ratingRepository.existsByChatIdAndUserIdAndRatedUserId(
-                messageId, voter.getId())){
-            throw new IllegalStateException("Вы уже оценили этого пользователя в этом чате");
+        if (ratingRepository.existsByMessageIdAndUserId(messageId, voter.getId())) {
+            throw new IllegalStateException("Вы уже оценили это сообщение");
         }
 
         int delta = like ? 10 : -10;
