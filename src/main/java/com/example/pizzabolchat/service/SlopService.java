@@ -36,7 +36,6 @@ import java.util.Map;
 public class SlopService {
 
     private static final int MAX_TOKENS = 7;
-    private static final int MAX_RATING = 10;
     private static final int ANSWER_SECONDS = 60;
     private static final int ARCHIVE_AFTER_HOURS = 24;
 
@@ -44,7 +43,6 @@ public class SlopService {
     private final ChatTurnRepository chatTurnRepository;
     private final ChatMemberRepository chatMemberRepository;
     private final MessageRepository messageRepository;
-    private final RatingRepository ratingRepository;
     private final ProfileRepository profileRepository;
     private final UserRepository userRepository;
     private final SimpMessagingTemplate messaging;
@@ -228,37 +226,6 @@ public class SlopService {
         }
     }
 
-    @Transactional
-    public void rate(User asker, Long messageId, boolean like) {
-        Message answer = messageRepository.findById(messageId)
-                .orElseThrow(() -> new IllegalArgumentException("Ответ не найден"));
-        ChatTurn turn = answer.getTurn();
-
-        if (turn == null || !"answered".equals(turn.getStatus())) {
-            throw new IllegalStateException("Ответ ещё не принят");
-        }
-        if (turn.getAsker() == null || !turn.getAsker().getId().equals(asker.getId())) {
-            throw new IllegalStateException("Оценивать может только автор вопроса");
-        }
-        if (turn.getResponder() == null) {
-            throw new IllegalStateException("Ответчик не найден");
-        }
-        if (ratingRepository.existsByChatIdAndUserIdAndRatedUserId(
-                turn.getChat().getId(), asker.getId(), turn.getResponder().getId())) {
-            throw new IllegalStateException("Вы уже оценили этот ответ");
-        }
-
-        Rating rating = new Rating();
-        rating.setChat(turn.getChat());
-        rating.setUser(asker);
-        rating.setRatedUser(turn.getResponder());
-        rating.setScore(like ? 5 : 1);
-        rating.setCreatedAt(OffsetDateTime.now());
-        ratingRepository.save(rating);
-
-        changeRating(turn.getResponder(), like ? 1 : -1);
-    }
-
     private void release(Long turnId, Long responderId) {
         ChatTurn turn = turn(turnId);
 
@@ -336,8 +303,16 @@ public class SlopService {
     private void changeRating(User user, int delta) {
         Profile profile = profile(user);
         int current = profile.getRating() == null ? 0 : profile.getRating().intValue();
-        profile.setRating(BigDecimal.valueOf(Math.max(0, Math.min(MAX_RATING, current + delta))));
+        int updated = current+delta;
+
+        profile.setRating(BigDecimal.valueOf(updated));
         profileRepository.save(profile);
+
+        if(updated <= -100 && !user.isBanned()){
+            user.setBanned(true);
+            userRepository.save(user);
+        }
+
         push(user, "/queue/rating", Map.of("rating", profile.getRating()));
     }
 

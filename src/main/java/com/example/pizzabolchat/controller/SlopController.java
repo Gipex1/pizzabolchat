@@ -28,7 +28,6 @@ public class SlopController {
 
     private final SlopService slopService;
     private final UserService userService;
-
     private final RatingService ratingService;
 
     @PostMapping
@@ -161,10 +160,7 @@ public class SlopController {
             @RequestBody RateRequest request
     ) {
         try {
-            String token = authHeader.substring(7);
-            User currentUser = userService.getUserByToken(token);
-
-            ratingService.rateMessage(currentUser, messageId, request.like());
+            ratingService.rateMessage(current(authHeader), messageId, request.like());
             return ResponseEntity.ok(Map.of("massage", "Оценка сохранена"));
         } catch (AuthException e) {
             return error(HttpStatus.UNAUTHORIZED, e.getMessage());
