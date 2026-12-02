@@ -70,6 +70,7 @@ public class SlopService {
         turn.setChat(chat);
         turn.setAsker(user);
         turn.setStatus("waiting");
+        turn.setCreatedAt(OffsetDateTime.now());
         turn.setDeadlineAt(OffsetDateTime.now().plusSeconds(ANSWER_SECONDS));
         turn = chatTurnRepository.save(turn);
 
@@ -112,7 +113,7 @@ public class SlopService {
         userRepository.save(user);
 
         return chatTurnRepository
-                .findRecentByUserId(user.getId(), clearedBeforeId(user))
+                .findRecentByUserId(user.getId())
                 .stream()
                 .map(this::toMySlopDto)
                 .toList();
@@ -121,7 +122,7 @@ public class SlopService {
     @Transactional(readOnly = true)
     public List<MySlopDto> my(User user) {
         return chatTurnRepository
-                .findMyByAskerId(user.getId(), clearedBeforeId(user))
+                .findMineByUserId(user.getId())
                 .stream()
                 .map(this::toMySlopDto)
                 .toList();
@@ -130,12 +131,15 @@ public class SlopService {
     @Transactional(readOnly = true)
     public List<ChatHistory> history(User user) {
         return chatTurnRepository
-                .findHistoryByUserId(user.getId(), clearedBeforeId(user))
+                .findHistoryByUserId(user.getId())
                 .stream()
                 .map(turn -> new ChatHistory(
                         turn.getId(),
+                        turn.getChat().getId(),
                         turn.getStatus(),
                         turn.getAnsweredAt(),
+                        turn.getAsker().getId(),
+                        turn.getResponder() == null ? null : turn.getResponder().getId(),
                         messageRepository.findByTurnIdOrderByIdAsc(turn.getId()).stream()
                                 .map(message -> new HistoryMessage(
                                         message.getSender().getId().equals(turn.getAsker().getId())
@@ -149,16 +153,13 @@ public class SlopService {
     }
 
     @Transactional
-    public void clearHistory(User user) {
-        Long maxId = chatTurnRepository.findMaxId();
-        user.setHistoryClearedBeforeId(maxId == null ? 0L : maxId);
-        userRepository.save(user);
-    }
-
-    private Long clearedBeforeId(User user) {
-        return user.getHistoryClearedBeforeId() == null
-                ? 0L
-                : user.getHistoryClearedBeforeId();
+    public void clearHistory(User user, Long chatId) {
+        OffsetDateTime clearedAt = OffsetDateTime.now();
+        if (chatId == null) {
+            chatMemberRepository.clearAllForUser(user.getId(), clearedAt);
+        } else {
+            chatMemberRepository.clearForChat(chatId, user.getId(), clearedAt);
+        }
     }
 
     @Scheduled(fixedDelay = 3600000)
@@ -302,6 +303,9 @@ public class SlopService {
     }
 
     private void addMember(Chat chat, User user) {
+        if (chatMemberRepository.existsByChatIdAndUserId(chat.getId(), user.getId())) {
+            return;
+        }
         ChatMember member = new ChatMember();
         member.setChat(chat);
         member.setUser(user);

@@ -36,6 +36,9 @@ public class ChatTurn extends BaseEntity {
     @ToString.Exclude
     private User responder;
 
+    @Column(name = "created_at")
+    private OffsetDateTime createdAt = OffsetDateTime.now();
+
     @Column(name = "deadline_at")
     private OffsetDateTime deadlineAt = OffsetDateTime.now().plusSeconds(60);
 

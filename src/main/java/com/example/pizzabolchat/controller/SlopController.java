@@ -112,10 +112,11 @@ public class SlopController {
 
     @DeleteMapping("/history")
     public ResponseEntity<?> clearHistory(
-            @RequestHeader(value = "Authorization", required = false) String authHeader
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestParam(value = "chatId", required = false) Long chatId
     ) {
         try {
-            slopService.clearHistory(current(authHeader));
+            slopService.clearHistory(current(authHeader), chatId);
             return ResponseEntity.ok(Map.of("message", "История очищена"));
         } catch (AuthException e) {
             return error(HttpStatus.UNAUTHORIZED, e.getMessage());

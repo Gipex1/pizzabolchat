@@ -33,4 +33,7 @@ public class ChatMember extends BaseEntity {
     @Column(name = "joined_at")
     private OffsetDateTime joinedAt;
 
+    @Column(name = "cleared_at")
+    private OffsetDateTime clearedAt;
+
 }

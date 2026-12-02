@@ -7,4 +7,6 @@ import java.util.Optional;
 
 public interface AuthSessionRepository extends JpaRepository<AuthSession, Long> {
     Optional<AuthSession> findByTokenHash(String tokenHash);
+
+    void deleteByUserId(Long userId);
 }

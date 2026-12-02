@@ -19,15 +19,12 @@ public interface ChatTurnRepository extends JpaRepository<ChatTurn, Long> {
     List<ChatTurn> findByAskerIdOrderByIdDesc(Long askerId);
 
     @Query("select t from ChatTurn t " +
-            "where t.asker.id = :askerId " +
-            "and t.id > :clearedBeforeId " +
+            "where (t.asker.id = :userId or t.responder.id = :userId) " +
+            "and not exists (select 1 from ChatMember cm " +
+            "where cm.chat = t.chat and cm.user.id = :userId " +
+            "and cm.clearedAt is not null and t.createdAt <= cm.clearedAt) " +
             "order by t.id desc")
-    List<ChatTurn> findMyByAskerId(
-            @Param("askerId") Long askerId,
-            @Param("clearedBeforeId") Long clearedBeforeId);
-
-    @Query("select max(t.id) from ChatTurn t")
-    Long findMaxId();
+    List<ChatTurn> findMineByUserId(@Param("userId") Long userId);
 
     List<ChatTurn> findByStatusAndResponderIsNullAndDeadlineAtAfter(
             String status, OffsetDateTime deadline);
@@ -35,19 +32,19 @@ public interface ChatTurnRepository extends JpaRepository<ChatTurn, Long> {
     @Query("select t from ChatTurn t " +
             "where (t.asker.id = :userId or t.responder.id = :userId) " +
             "and t.archived = false " +
-            "and t.id > :clearedBeforeId " +
+            "and not exists (select 1 from ChatMember cm " +
+            "where cm.chat = t.chat and cm.user.id = :userId " +
+            "and cm.clearedAt is not null and t.createdAt <= cm.clearedAt) " +
             "order by t.id desc")
-    List<ChatTurn> findRecentByUserId(
-            @Param("userId") Long userId,
-            @Param("clearedBeforeId") Long clearedBeforeId);
+    List<ChatTurn> findRecentByUserId(@Param("userId") Long userId);
 
     @Query("select t from ChatTurn t " +
             "where (t.asker.id = :userId or t.responder.id = :userId) " +
-            "and t.id > :clearedBeforeId " +
+            "and not exists (select 1 from ChatMember cm " +
+            "where cm.chat = t.chat and cm.user.id = :userId " +
+            "and cm.clearedAt is not null and t.createdAt <= cm.clearedAt) " +
             "order by t.id desc")
-    List<ChatTurn> findHistoryByUserId(
-            @Param("userId") Long userId,
-            @Param("clearedBeforeId") Long clearedBeforeId);
+    List<ChatTurn> findHistoryByUserId(@Param("userId") Long userId);
 
     @Modifying
     @Query("update ChatTurn t set t.archived = true " +
