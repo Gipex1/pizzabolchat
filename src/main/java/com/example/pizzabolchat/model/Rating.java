@@ -42,4 +42,9 @@ public class Rating extends BaseEntity {
     @Column(name = "created_at")
     private OffsetDateTime createdAt;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @OnDelete(action = OnDeleteAction.CASCADE)
+    @JoinColumn(name = "message_id")
+    @ToString.Exclude
+    private Message message;
 }

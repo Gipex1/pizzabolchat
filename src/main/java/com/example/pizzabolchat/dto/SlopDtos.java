@@ -1,6 +1,7 @@
 package com.example.pizzabolchat.dto;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 public final class SlopDtos {
 
@@ -10,7 +11,7 @@ public final class SlopDtos {
     public record AskRequest(String question) {
     }
 
-    public record AnswerRequest(String text) {
+    public record AnswerRequest(String text, String imageUrl) {
     }
 
     public record RateRequest(boolean like) {
@@ -20,10 +21,18 @@ public final class SlopDtos {
     }
 
     public record MySlopDto(Long id, String question, String answer, String status,
-                            OffsetDateTime answeredAt, boolean claimed) {
+                            OffsetDateTime answeredAt, boolean claimed, String answerImageUrl) {
     }
 
     public record AnswerEvent(Long turnId, Long messageId, String question, String answer,
-                              OffsetDateTime answeredAt) {
+                              OffsetDateTime answeredAt, String imageUrl) {
+    }
+
+    public record HistoryMessage(String role, String content, OffsetDateTime createdAt,
+                                 String imageUrl) {
+    }
+
+    public record ChatHistory(Long turnId, String status, OffsetDateTime answeredAt,
+                              List<HistoryMessage> messages) {
     }
 }

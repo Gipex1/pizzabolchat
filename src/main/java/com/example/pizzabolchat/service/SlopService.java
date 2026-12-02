@@ -1,6 +1,8 @@
 package com.example.pizzabolchat.service;
 
 import com.example.pizzabolchat.dto.SlopDtos.AnswerEvent;
+import com.example.pizzabolchat.dto.SlopDtos.ChatHistory;
+import com.example.pizzabolchat.dto.SlopDtos.HistoryMessage;
 import com.example.pizzabolchat.dto.SlopDtos.MySlopDto;
 import com.example.pizzabolchat.dto.SlopDtos.SlopDto;
 import com.example.pizzabolchat.model.Chat;
@@ -16,6 +18,7 @@ import com.example.pizzabolchat.repository.ChatTurnRepository;
 import com.example.pizzabolchat.repository.MessageRepository;
 import com.example.pizzabolchat.repository.ProfileRepository;
 import com.example.pizzabolchat.repository.RatingRepository;
+import com.example.pizzabolchat.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -23,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -32,15 +36,15 @@ import java.util.Map;
 public class SlopService {
 
     private static final int MAX_TOKENS = 7;
-    private static final int MAX_RATING = 10;
     private static final int ANSWER_SECONDS = 60;
+    private static final int ARCHIVE_AFTER_HOURS = 24;
 
     private final ChatRepository chatRepository;
     private final ChatTurnRepository chatTurnRepository;
     private final ChatMemberRepository chatMemberRepository;
     private final MessageRepository messageRepository;
-    private final RatingRepository ratingRepository;
     private final ProfileRepository profileRepository;
+    private final UserRepository userRepository;
     private final SimpMessagingTemplate messaging;
 
     @Transactional
@@ -86,23 +90,93 @@ public class SlopService {
 
     @Transactional(readOnly = true)
     public List<SlopDto> waiting() {
-        return chatTurnRepository.findByStatus("waiting").stream()
-                .filter(turn -> turn.getResponder() == null)
+        return chatTurnRepository
+                .findByStatusAndResponderIsNullAndDeadlineAtAfter(
+                        "waiting", OffsetDateTime.now().minusSeconds(2))
+                .stream()
                 .map(turn -> new SlopDto(turn.getId(), questionOf(turn), null))
+                .toList();
+    }
+
+    @Transactional
+    public List<MySlopDto> recent(User user) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime lastSeen = user.getLastSeenAt();
+
+        if (lastSeen == null || lastSeen.isBefore(now.minusHours(ARCHIVE_AFTER_HOURS))) {
+            chatTurnRepository.archiveOldByUserId(
+                    user.getId(), OffsetDateTime.now().minusHours(ARCHIVE_AFTER_HOURS));
+        }
+
+        user.setLastSeenAt(now);
+        userRepository.save(user);
+
+        return chatTurnRepository
+                .findRecentByUserId(user.getId(), clearedBeforeId(user))
+                .stream()
+                .map(this::toMySlopDto)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public List<MySlopDto> my(User user) {
-        return chatTurnRepository.findByAskerIdOrderByIdDesc(user.getId()).stream()
-                .map(turn -> new MySlopDto(
+        return chatTurnRepository
+                .findMyByAskerId(user.getId(), clearedBeforeId(user))
+                .stream()
+                .map(this::toMySlopDto)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChatHistory> history(User user) {
+        return chatTurnRepository
+                .findHistoryByUserId(user.getId(), clearedBeforeId(user))
+                .stream()
+                .map(turn -> new ChatHistory(
                         turn.getId(),
-                        questionOf(turn),
-                        answerOf(turn),
                         turn.getStatus(),
                         turn.getAnsweredAt(),
-                        turn.getResponder() != null))
+                        messageRepository.findByTurnIdOrderByIdAsc(turn.getId()).stream()
+                                .map(message -> new HistoryMessage(
+                                        message.getSender().getId().equals(turn.getAsker().getId())
+                                                ? "asker"
+                                                : "responder",
+                                        message.getContent(),
+                                        message.getCreatedAt(),
+                                        message.getImageUrl()))
+                                .toList()))
                 .toList();
+    }
+
+    @Transactional
+    public void clearHistory(User user) {
+        Long maxId = chatTurnRepository.findMaxId();
+        user.setHistoryClearedBeforeId(maxId == null ? 0L : maxId);
+        userRepository.save(user);
+    }
+
+    private Long clearedBeforeId(User user) {
+        return user.getHistoryClearedBeforeId() == null
+                ? 0L
+                : user.getHistoryClearedBeforeId();
+    }
+
+    @Scheduled(fixedDelay = 3600000)
+    @Transactional
+    public void archiveOldTurns() {
+        chatTurnRepository.archiveAllOld(
+                OffsetDateTime.now().minusHours(ARCHIVE_AFTER_HOURS));
+    }
+
+    private MySlopDto toMySlopDto(ChatTurn turn) {
+        return new MySlopDto(
+                turn.getId(),
+                questionOf(turn),
+                answerOf(turn),
+                turn.getStatus(),
+                turn.getAnsweredAt(),
+                turn.getResponder() != null,
+                answerImageOf(turn));
     }
 
     @Transactional
@@ -125,8 +199,10 @@ public class SlopService {
     }
 
     @Transactional
-    public void answer(User user, Long turnId, String text) {
-        if (text == null || text.isBlank()) {
+    public void answer(User user, Long turnId, String text, String imageUrl) {
+        String normalizedText = text == null ? "" : text.trim();
+        String normalizedImageUrl = normalizeImageUrl(imageUrl);
+        if (normalizedText.isEmpty() && normalizedImageUrl == null) {
             throw new IllegalArgumentException("Ответ не может быть пустым");
         }
 
@@ -142,8 +218,9 @@ public class SlopService {
         answer.setChat(turn.getChat());
         answer.setSender(user);
         answer.setTurn(turn);
-        answer.setContent(text.trim());
-        answer.setMessageType("text");
+        answer.setContent(normalizedText);
+        answer.setImageUrl(normalizedImageUrl);
+        answer.setMessageType(normalizedImageUrl == null ? "text" : "image");
         answer = messageRepository.save(answer);
 
         turn.setStatus("answered");
@@ -153,7 +230,25 @@ public class SlopService {
         addTokens(user, 1);
 
         push(turn.getAsker(), "/queue/answers", new AnswerEvent(
-                turn.getId(), answer.getId(), questionOf(turn), answer.getContent(), turn.getAnsweredAt()));
+                turn.getId(), answer.getId(), questionOf(turn), answer.getContent(),
+                turn.getAnsweredAt(), answer.getImageUrl()));
+    }
+
+    private String normalizeImageUrl(String imageUrl) {
+        if (imageUrl == null || imageUrl.isBlank()) {
+            return null;
+        }
+        String url = imageUrl.trim();
+        if (url.length() > 2048) {
+            throw new IllegalArgumentException("Ссылка на картинку слишком длинная");
+        }
+        if (!url.startsWith("/api/slops/images/")
+                && !url.startsWith("/uploads/")
+                && !url.startsWith("http://")
+                && !url.startsWith("https://")) {
+            throw new IllegalArgumentException("Некорректная ссылка на картинку");
+        }
+        return url;
     }
 
     @Transactional
@@ -171,37 +266,6 @@ public class SlopService {
         for (ChatTurn turn : stale) {
             release(turn.getId(), turn.getResponder().getId());
         }
-    }
-
-    @Transactional
-    public void rate(User asker, Long messageId, boolean like) {
-        Message answer = messageRepository.findById(messageId)
-                .orElseThrow(() -> new IllegalArgumentException("Ответ не найден"));
-        ChatTurn turn = answer.getTurn();
-
-        if (turn == null || !"answered".equals(turn.getStatus())) {
-            throw new IllegalStateException("Ответ ещё не принят");
-        }
-        if (turn.getAsker() == null || !turn.getAsker().getId().equals(asker.getId())) {
-            throw new IllegalStateException("Оценивать может только автор вопроса");
-        }
-        if (turn.getResponder() == null) {
-            throw new IllegalStateException("Ответчик не найден");
-        }
-        if (ratingRepository.existsByChatIdAndUserIdAndRatedUserId(
-                turn.getChat().getId(), asker.getId(), turn.getResponder().getId())) {
-            throw new IllegalStateException("Вы уже оценили этот ответ");
-        }
-
-        Rating rating = new Rating();
-        rating.setChat(turn.getChat());
-        rating.setUser(asker);
-        rating.setRatedUser(turn.getResponder());
-        rating.setScore(like ? 5 : 1);
-        rating.setCreatedAt(OffsetDateTime.now());
-        ratingRepository.save(rating);
-
-        changeRating(turn.getResponder(), like ? 1 : -1);
     }
 
     private void release(Long turnId, Long responderId) {
@@ -259,6 +323,17 @@ public class SlopService {
         return messageRepository
                 .findFirstByTurnIdAndSenderIdOrderByIdAsc(turn.getId(), turn.getResponder().getId())
                 .map(Message::getContent)
+                .filter(content -> content != null && !content.isBlank())
+                .orElse(null);
+    }
+
+    private String answerImageOf(ChatTurn turn) {
+        if (turn.getResponder() == null) {
+            return null;
+        }
+        return messageRepository
+                .findFirstByTurnIdAndSenderIdOrderByIdAsc(turn.getId(), turn.getResponder().getId())
+                .map(Message::getImageUrl)
                 .orElse(null);
     }
 
@@ -281,8 +356,16 @@ public class SlopService {
     private void changeRating(User user, int delta) {
         Profile profile = profile(user);
         int current = profile.getRating() == null ? 0 : profile.getRating().intValue();
-        profile.setRating(BigDecimal.valueOf(Math.max(0, Math.min(MAX_RATING, current + delta))));
+        int updated = current+delta;
+
+        profile.setRating(BigDecimal.valueOf(updated));
         profileRepository.save(profile);
+
+        if(updated <= -100 && !user.isBanned()){
+            user.setBanned(true);
+            userRepository.save(user);
+        }
+
         push(user, "/queue/rating", Map.of("rating", profile.getRating()));
     }
 

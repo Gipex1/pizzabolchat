@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.HexFormat;
 import java.util.List;
@@ -78,6 +79,9 @@ public class UserService {
         session.setCreatedAt(now);
         session.setExpiresAt(now.plusDays(30));
         authSessionRepository.save(session);
+
+        user.setLastSeenAt(LocalDateTime.now());
+        userRepository.save(user);
 
         return token;
     }
