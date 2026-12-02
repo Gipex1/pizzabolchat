@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Админ-панель — pizzabolchat</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+            --bg: #111827;
+            --panel: #1f2937;
+            --panel-2: #273244;
+            --border: #374151;
+            --text: #f9fafb;
+            --muted: #9ca3af;
+            --accent: #2563eb;
+            --danger: #dc2626;
+            --success: #16a34a;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: var(--bg);
+            color: var(--text);
+        }
+
+        button {
+            border: 0;
+            border-radius: 8px;
+            padding: 10px 16px;
+            background: var(--accent);
+            color: #fff;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        button:hover { filter: brightness(1.1); }
+        button:disabled { opacity: .5; cursor: default; }
+
+        input {
+            width: 100%;
+            padding: 11px 12px;
+            border: 1px solid #4b5563;
+            border-radius: 8px;
+            background: var(--panel);
+            color: inherit;
+            font: inherit;
+        }
+
+        input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+        .hidden { display: none !important; }
+
+        .screen { min-height: 100vh; }
+
+        #auth-screen {
+            display: grid;
+            place-items: center;
+            padding: 20px;
+        }
+
+        .auth-card {
+            width: min(380px, 100%);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            padding: 28px;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+        }
+
+        .auth-card h1 { margin: 0 0 6px; font-size: 1.4rem; }
+        .auth-card p.hint { margin: 0; color: var(--muted); font-size: .85rem; }
+        #auth-error { min-height: 1.2em; margin: 0; color: #f87171; font-size: .85rem; }
+
+        #admin-screen { display: flex; flex-direction: column; min-height: 100vh; }
+
+        .admin-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 20px;
+            border-bottom: 1px solid var(--border);
+            background: var(--panel);
+        }
+
+        .admin-header h1 { margin: 0; font-size: 1.15rem; flex: 1; }
+        .admin-header button { padding: 8px 14px; }
+        #btn-logout { background: #4b5563; }
+
+        .admin-body {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 320px 1fr;
+            min-height: 0;
+        }
+
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding: 16px;
+            border-right: 1px solid var(--border);
+            background: #16202f;
+            min-height: 0;
+        }
+
+        #users-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        #users-list li {
+            padding: 10px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            overflow-wrap: anywhere;
+        }
+
+        #users-list li:hover { background: var(--panel-2); }
+        #users-list li.active { background: var(--accent); }
+        #users-list li.banned { color: #fca5a5; }
+        #users-list li.empty { cursor: default; color: var(--muted); }
+
+        .role-badge {
+            margin-left: 6px;
+            padding: 1px 6px;
+            border-radius: 6px;
+            font-size: .68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            background: #374151;
+            color: #d1d5db;
+        }
+
+        .role-badge.admin { background: #7c2d12; color: #fed7aa; }
+        .role-badge.moderator { background: #1e3a8a; color: #bfdbfe; }
+
+        .details {
+            padding: 20px;
+            overflow-y: auto;
+            min-height: 0;
+        }
+
+        .empty-state { color: var(--muted); }
+
+        .user-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 8px;
+        }
+
+        .user-head h2 { margin: 0; font-size: 1.2rem; overflow-wrap: anywhere; }
+
+        #user-status { font-weight: 600; }
+
+        .actions { display: flex; gap: 10px; margin: 14px 0 20px; }
+        #btn-ban { background: var(--danger); }
+        #btn-unban { background: var(--success); }
+
+        .messages-title { margin: 0 0 12px; font-size: 1rem; color: var(--muted); }
+
+        #messages-list { display: flex; flex-direction: column; gap: 10px; }
+
+        .msg {
+            padding: 10px 12px;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+        }
+
+        .msg .meta {
+            margin-bottom: 6px;
+            color: var(--muted);
+            font-size: .75rem;
+            overflow-wrap: anywhere;
+        }
+
+        .msg .text { overflow-wrap: anywhere; white-space: pre-wrap; }
+        .msg img { max-width: 100%; margin-top: 8px; border-radius: 8px; }
+
+        @media (max-width: 760px) {
+            .admin-body { grid-template-columns: 1fr; }
+            .sidebar { border-right: 0; border-bottom: 1px solid var(--border); max-height: 40vh; }
+        }
+    </style>
+</head>
+<body>
+<div id="auth-screen" class="screen">
+    <div class="auth-card">
+        <h1>Админ-панель</h1>
+        <p class="hint">Вход только для администраторов и модераторов.</p>
+        <input id="admin-email" type="email" placeholder="Email" autocomplete="username">
+        <input id="admin-password" type="password" placeholder="Пароль" autocomplete="current-password">
+        <p id="auth-error"></p>
+        <button id="btn-login" type="button">Войти</button>
+    </div>
+</div>
+
+<div id="admin-screen" class="screen hidden">
+    <header class="admin-header">
+        <h1>Админ-панель</h1>
+        <button id="btn-refresh" type="button">Обновить</button>
+        <button id="btn-logout" type="button">Выйти</button>
+    </header>
+
+    <div class="admin-body">
+        <aside class="sidebar">
+            <input id="search-user" type="search" placeholder="Поиск по email">
+            <ul id="users-list"></ul>
+        </aside>
+
+        <section class="details">
+            <div id="empty-state" class="empty-state">
+                Выберите пользователя слева, чтобы посмотреть историю и управлять доступом.
+            </div>
+
+            <div id="user-details" class="hidden">
+                <div class="user-head">
+                    <h2 id="current-email"></h2>
+                    <span id="user-status"></span>
+                </div>
+
+                <div class="actions">
+                    <button id="btn-ban" type="button">Забанить</button>
+                    <button id="btn-unban" type="button" class="hidden">Разбанить</button>
+                </div>
+
+                <h3 class="messages-title">История сообщений</h3>
+                <div id="messages-list"></div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<script src="admin.js"></script>
+</body>
+</html>

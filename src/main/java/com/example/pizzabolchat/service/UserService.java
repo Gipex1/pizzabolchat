@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.HexFormat;
@@ -60,6 +61,31 @@ public class UserService {
 
     // Авторизация
     public String login(String email, String password) {
+        User user = checkCredentials(email, password);
+
+        if (user.isBanned()) {
+            throw new RuntimeException("Аккаунт заблокирован");
+        }
+
+        return createSession(user, Duration.ofDays(30));
+    }
+
+    // Авторизация администратора/модератора (короткая сессия)
+    public String loginAdmin(String email, String password) {
+        User user = checkCredentials(email, password);
+
+        if (user.getRole() == null || !user.getRole().isStaff()) {
+            throw new RuntimeException("Недостаточно прав");
+        }
+
+        if (user.isBanned()) {
+            throw new RuntimeException("Аккаунт заблокирован");
+        }
+
+        return createSession(user, Duration.ofHours(12));
+    }
+
+    private User checkCredentials(String email, String password) {
         User user = userRepository.findByEmail(email);
 
         if (user == null ||
@@ -70,6 +96,10 @@ public class UserService {
             throw new RuntimeException("Неверный email или пароль");
         }
 
+        return user;
+    }
+
+    private String createSession(User user, Duration ttl) {
         String token = UUID.randomUUID().toString();
 
         AuthSession session = new AuthSession();
@@ -77,13 +107,29 @@ public class UserService {
         session.setTokenHash(hashToken(token));
         OffsetDateTime now = OffsetDateTime.now();
         session.setCreatedAt(now);
-        session.setExpiresAt(now.plusDays(30));
+        session.setExpiresAt(now.plus(ttl));
         authSessionRepository.save(session);
 
         user.setLastSeenAt(LocalDateTime.now());
         userRepository.save(user);
 
         return token;
+    }
+
+    // Проверка токена и прав на админку
+    @Transactional(readOnly = true)
+    public User requireStaff(String token) {
+        User user = getUserByToken(token);
+
+        if (user.getRole() == null || !user.getRole().isStaff()) {
+            throw new AuthException("Недостаточно прав");
+        }
+
+        if (user.isBanned()) {
+            throw new AuthException("Аккаунт заблокирован");
+        }
+
+        return user;
     }
 
     // Найти пользователя по токену
