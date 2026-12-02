@@ -12,7 +12,6 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 
@@ -32,8 +31,15 @@ public class AdminInitializer implements ApplicationRunner {
     private String initAdminPassword;
 
     @Override
-    @Transactional
     public void run(ApplicationArguments args) {
+        try {
+            bootstrap();
+        } catch (Exception e) {
+            log.error("Не удалось создать начального администратора: {}", e.getMessage(), e);
+        }
+    }
+
+    private void bootstrap() {
         if (isBlank(initAdminEmail) || isBlank(initAdminPassword)) {
             return;
         }
