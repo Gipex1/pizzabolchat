@@ -32,7 +32,8 @@ public final class SlopDtos {
                                  String imageUrl) {
     }
 
-    public record ChatHistory(Long turnId, String status, OffsetDateTime answeredAt,
+    public record ChatHistory(Long turnId, Long chatId, String status, OffsetDateTime answeredAt,
+                              Long askerId, Long responderId,
                               List<HistoryMessage> messages) {
     }
 }

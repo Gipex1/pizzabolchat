@@ -41,4 +41,29 @@ public class DatabaseBootstrap {
             log.warn("Не удалось установить DB-триггер защиты администратора: {}", e.getMessage());
         }
     }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void ensureHistorySupport() {
+        try {
+            jdbcTemplate.execute("ALTER TABLE chat_members ADD COLUMN IF NOT EXISTS cleared_at timestamptz");
+            jdbcTemplate.execute("ALTER TABLE chat_turns ADD COLUMN IF NOT EXISTS created_at timestamptz");
+            jdbcTemplate.update("""
+                    UPDATE chat_turns
+                    SET created_at = COALESCE(answered_at, deadline_at - interval '60 seconds', now())
+                    WHERE created_at IS NULL
+                    """);
+            jdbcTemplate.update("""
+                    DELETE FROM chat_members a USING chat_members b
+                    WHERE a.id > b.id AND a.chat_id = b.chat_id AND a.user_id = b.user_id
+                    """);
+            jdbcTemplate.execute("DROP INDEX IF EXISTS idx_chat_mem_us");
+            jdbcTemplate.execute("""
+                    CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_members_chat_user
+                    ON chat_members(chat_id, user_id)
+                    """);
+            log.info("Подготовлена схема истории чатов (cleared_at, created_at, уникальный индекс)");
+        } catch (Exception e) {
+            log.warn("Не удалось подготовить схему истории чатов: {}", e.getMessage());
+        }
+    }
 }
