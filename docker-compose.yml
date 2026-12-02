@@ -10,7 +10,6 @@ services:
       - "5432:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
-      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}" ]
       interval: 5s
@@ -28,8 +27,6 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
       SPRING_JPA_SHOW_SQL: "true"
-      INIT_ADMIN_EMAIL: ${INIT_ADMIN_EMAIL}
-      INIT_ADMIN_PASSWORD: ${INIT_ADMIN_PASSWORD}
     depends_on:
       db:
         condition: service_healthy
@@ -45,5 +42,23 @@ services:
     depends_on:
       - db
 
+  caddy:
+    image: caddy:2-alpine
+    container_name: pizzabolchat_caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - ./certs:/certs
+      - /var/www/pizzabolchat:/srv
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
 volumes:
   pg_data:
+  caddy_data:
+  caddy_config:
