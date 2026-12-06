@@ -29,6 +29,9 @@ public interface ChatTurnRepository extends JpaRepository<ChatTurn, Long> {
     List<ChatTurn> findByStatusAndResponderIsNullAndDeadlineAtAfter(
             String status, OffsetDateTime deadline);
 
+    List<ChatTurn> findByStatusAndResponderIsNullAndDeadlineAtBefore(
+            String status, OffsetDateTime deadline);
+
     @Query("select t from ChatTurn t " +
             "where (t.asker.id = :userId or t.responder.id = :userId) " +
             "and t.archived = false " +

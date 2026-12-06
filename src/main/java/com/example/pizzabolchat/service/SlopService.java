@@ -273,6 +273,25 @@ public class SlopService {
         }
     }
 
+    @Scheduled(fixedDelay = 5000)
+    @Transactional
+    public void expireUnclaimed() {
+        List<ChatTurn> expired = chatTurnRepository
+                .findByStatusAndResponderIsNullAndDeadlineAtBefore("waiting", OffsetDateTime.now());
+
+        for (ChatTurn turn : expired) {
+            turn.setStatus("expired");
+            chatTurnRepository.save(turn);
+
+            Map<String, Object> event = Map.of(
+                    "type", "expired",
+                    "id", turn.getId(),
+                    "turnId", turn.getId());
+            messaging.convertAndSend("/topic/slops", event);
+            push(turn.getAsker(), "/queue/slop-expired", event);
+        }
+    }
+
     private void release(Long turnId, Long responderId) {
         ChatTurn turn = turn(turnId);
 
