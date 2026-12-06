@@ -132,6 +132,15 @@ public class SlopService {
     }
 
     @Transactional(readOnly = true)
+    public List<MySlopDto> askedBy(User user) {
+        return chatTurnRepository
+                .findAskedByUserId(user.getId())
+                .stream()
+                .map(this::toMySlopDto)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public List<ChatHistory> history(User user) {
         return chatTurnRepository
                 .findHistoryByUserId(user.getId())

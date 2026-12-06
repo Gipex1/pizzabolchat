@@ -78,6 +78,17 @@ public class SlopController {
         }
     }
 
+    @GetMapping("/asked")
+    public ResponseEntity<?> asked(
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            return ResponseEntity.ok(slopService.askedBy(current(authHeader)));
+        } catch (AuthException e) {
+            return error(HttpStatus.UNAUTHORIZED, e.getMessage());
+        }
+    }
+
     @GetMapping("/all")
     public ResponseEntity<?> all(
             @RequestHeader(value = "Authorization", required = false) String authHeader
