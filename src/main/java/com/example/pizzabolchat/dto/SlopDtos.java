@@ -17,6 +17,9 @@ public final class SlopDtos {
     public record RateRequest(boolean like) {
     }
 
+    public record ReportRequest(String reason) {
+    }
+
     public record SlopDto(Long id, String question, OffsetDateTime deadlineAt, String questionImageUrl) {
     }
 

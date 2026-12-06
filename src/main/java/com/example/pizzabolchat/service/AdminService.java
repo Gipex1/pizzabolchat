@@ -10,6 +10,7 @@ import com.example.pizzabolchat.model.UserRole;
 import com.example.pizzabolchat.repository.AuthSessionRepository;
 import com.example.pizzabolchat.repository.ChatMemberRepository;
 import com.example.pizzabolchat.repository.MessageRepository;
+import com.example.pizzabolchat.repository.ReportRepository;
 import com.example.pizzabolchat.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +32,7 @@ public class AdminService {
     private final AuthSessionRepository authSessionRepository;
     private final ChatMemberRepository chatMemberRepository;
     private final MessageRepository messageRepository;
+    private final ReportRepository reportRepository;
 
     @Transactional
     public AdminLoginResponse login(String email, String password) {
@@ -42,13 +45,22 @@ public class AdminService {
     public List<AdminUserDto> getUsers(String token) {
         userService.requireStaff(token);
 
+        Map<Long, Long> pendingReportsByUser = new HashMap<>();
+        for (Object[] row : reportRepository.findPendingCountsByReportedUser()) {
+            pendingReportsByUser.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+        }
+
         return userRepository.findAll(Sort.by(Sort.Direction.ASC, "id")).stream()
                 .map(user -> new AdminUserDto(
                         user.getId(),
                         user.getEmail(),
                         user.isBanned(),
                         user.getRole() == null ? UserRole.user.name() : user.getRole().name(),
-                        user.getCreatedAt()))
+                        user.getCreatedAt(),
+                        pendingReportsByUser.getOrDefault(user.getId(), 0L)))
+                .sorted(Comparator.comparingLong(AdminUserDto::pendingReports)
+                        .reversed()
+                        .thenComparing(AdminUserDto::id))
                 .toList();
     }
 
