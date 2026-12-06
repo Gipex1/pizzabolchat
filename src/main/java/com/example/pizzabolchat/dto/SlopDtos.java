@@ -22,11 +22,15 @@ public final class SlopDtos {
 
     public record MySlopDto(Long id, String question, String answer, String status,
                             OffsetDateTime answeredAt, boolean claimed,
-                            String questionImageUrl, String answerImageUrl) {
+                            String questionImageUrl, String answerImageUrl,
+                            Long questionMessageId, Long answerMessageId,
+                            Long questionAuthorId, Long answerAuthorId,
+                            long answerLikes, long answerDislikes,
+                            boolean answerRatedByCurrentUser) {
     }
 
     public record AnswerEvent(Long turnId, Long messageId, String question, String answer,
-                              OffsetDateTime answeredAt, String imageUrl) {
+                              OffsetDateTime answeredAt, String imageUrl, Long responderId) {
     }
 
     public record HistoryMessage(String role, String content, OffsetDateTime createdAt,

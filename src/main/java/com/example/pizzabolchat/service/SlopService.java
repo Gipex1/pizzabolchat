@@ -44,6 +44,7 @@ public class SlopService {
     private final ChatMemberRepository chatMemberRepository;
     private final MessageRepository messageRepository;
     private final ProfileRepository profileRepository;
+    private final RatingRepository ratingRepository;
     private final UserRepository userRepository;
     private final SimpMessagingTemplate messaging;
 
@@ -118,7 +119,7 @@ public class SlopService {
         return chatTurnRepository
                 .findRecentByUserId(user.getId())
                 .stream()
-                .map(this::toMySlopDto)
+                .map(turn -> toMySlopDto(turn, user.getId()))
                 .toList();
     }
 
@@ -127,7 +128,7 @@ public class SlopService {
         return chatTurnRepository
                 .findMineByUserId(user.getId())
                 .stream()
-                .map(this::toMySlopDto)
+                .map(turn -> toMySlopDto(turn, user.getId()))
                 .toList();
     }
 
@@ -136,7 +137,7 @@ public class SlopService {
         return chatTurnRepository
                 .findAskedByUserId(user.getId())
                 .stream()
-                .map(this::toMySlopDto)
+                .map(turn -> toMySlopDto(turn, user.getId()))
                 .toList();
     }
 
@@ -181,16 +182,34 @@ public class SlopService {
                 OffsetDateTime.now().minusHours(ARCHIVE_AFTER_HOURS));
     }
 
-    private MySlopDto toMySlopDto(ChatTurn turn) {
+    private MySlopDto toMySlopDto(ChatTurn turn, Long currentUserId) {
+        Message question = messageRepository
+                .findFirstByTurnIdAndSenderIdOrderByIdAsc(turn.getId(), turn.getAsker().getId())
+                .orElse(null);
+        Message answer = turn.getResponder() == null
+                ? null
+                : messageRepository
+                        .findFirstByTurnIdAndSenderIdOrderByIdAsc(turn.getId(), turn.getResponder().getId())
+                        .orElse(null);
+
         return new MySlopDto(
                 turn.getId(),
-                questionOf(turn),
-                answerOf(turn),
+                question == null ? "" : question.getContent(),
+                answer == null || answer.getContent() == null || answer.getContent().isBlank()
+                        ? null
+                        : answer.getContent(),
                 turn.getStatus(),
                 turn.getAnsweredAt(),
                 turn.getResponder() != null,
-                questionImageOf(turn),
-                answerImageOf(turn));
+                question == null ? null : question.getImageUrl(),
+                answer == null ? null : answer.getImageUrl(),
+                question == null ? null : question.getId(),
+                answer == null ? null : answer.getId(),
+                turn.getAsker().getId(),
+                turn.getResponder() == null ? null : turn.getResponder().getId(),
+                answer == null ? 0 : ratingRepository.countLikesByMessageId(answer.getId()),
+                answer == null ? 0 : ratingRepository.countDislikesByMessageId(answer.getId()),
+                answer != null && ratingRepository.existsByMessageIdAndUserId(answer.getId(), currentUserId));
     }
 
     @Transactional
@@ -245,7 +264,7 @@ public class SlopService {
 
         push(turn.getAsker(), "/queue/answers", new AnswerEvent(
                 turn.getId(), answer.getId(), questionOf(turn), answer.getContent(),
-                turn.getAnsweredAt(), answer.getImageUrl()));
+                turn.getAnsweredAt(), answer.getImageUrl(), user.getId()));
     }
 
     private String normalizeImageUrl(String imageUrl) {
