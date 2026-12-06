@@ -27,6 +27,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
       SPRING_JPA_SHOW_SQL: "true"
+    volumes:
+      - image_data:/app/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -60,5 +62,6 @@ services:
 
 volumes:
   pg_data:
+  image_data:
   caddy_data:
   caddy_config:

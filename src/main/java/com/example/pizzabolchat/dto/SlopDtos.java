@@ -1,5 +1,6 @@
 package com.example.pizzabolchat.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -8,20 +9,21 @@ public final class SlopDtos {
     private SlopDtos() {
     }
 
-    public record AskRequest(String question) {
+    public record AskRequest(String question, @JsonAlias("image_url") String imageUrl) {
     }
 
-    public record AnswerRequest(String text, String imageUrl) {
+    public record AnswerRequest(String text, @JsonAlias("image_url") String imageUrl) {
     }
 
     public record RateRequest(boolean like) {
     }
 
-    public record SlopDto(Long id, String question, OffsetDateTime deadlineAt) {
+    public record SlopDto(Long id, String question, OffsetDateTime deadlineAt, String questionImageUrl) {
     }
 
     public record MySlopDto(Long id, String question, String answer, String status,
-                            OffsetDateTime answeredAt, boolean claimed, String answerImageUrl) {
+                            OffsetDateTime answeredAt, boolean claimed,
+                            String questionImageUrl, String answerImageUrl) {
     }
 
     public record AnswerEvent(Long turnId, Long messageId, String question, String answer,

@@ -44,7 +44,8 @@ public class SlopController {
             @RequestBody AskRequest request
     ) {
         try {
-            return ResponseEntity.ok(slopService.ask(current(authHeader), request.question()));
+            return ResponseEntity.ok(slopService.ask(
+                    current(authHeader), request.question(), request.imageUrl()));
         } catch (AuthException e) {
             return error(HttpStatus.UNAUTHORIZED, e.getMessage());
         } catch (IllegalStateException e) {

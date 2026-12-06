@@ -48,11 +48,13 @@ public class SlopService {
     private final SimpMessagingTemplate messaging;
 
     @Transactional
-    public SlopDto ask(User user, String question) {
-        if (question == null || question.isBlank()) {
+    public SlopDto ask(User user, String question, String imageUrl) {
+        String normalizedText = question == null ? "" : question.trim();
+        String normalizedImageUrl = normalizeImageUrl(imageUrl);
+        if (normalizedText.isEmpty() && normalizedImageUrl == null) {
             throw new IllegalArgumentException("Вопрос не может быть пустым");
         }
-        if (question.length() > 444) {
+        if (normalizedText.length() > 444) {
             throw new IllegalArgumentException("Вопрос слишком длинный (максимум 444 символа)");
         }
 
@@ -78,13 +80,14 @@ public class SlopService {
         message.setChat(chat);
         message.setSender(user);
         message.setTurn(turn);
-        message.setContent(question.trim());
-        message.setMessageType("text");
+        message.setContent(normalizedText);
+        message.setImageUrl(normalizedImageUrl);
+        message.setMessageType(normalizedImageUrl == null ? "text" : "image");
         messageRepository.save(message);
 
         addMember(chat, user);
 
-        SlopDto dto = new SlopDto(turn.getId(), question.trim(), null);
+        SlopDto dto = new SlopDto(turn.getId(), normalizedText, null, normalizedImageUrl);
         messaging.convertAndSend("/topic/slops", dto);
         return dto;
     }
@@ -95,7 +98,7 @@ public class SlopService {
                 .findByStatusAndResponderIsNullAndDeadlineAtAfter(
                         "waiting", OffsetDateTime.now().minusSeconds(2))
                 .stream()
-                .map(turn -> new SlopDto(turn.getId(), questionOf(turn), null))
+                .map(turn -> new SlopDto(turn.getId(), questionOf(turn), null, questionImageOf(turn)))
                 .toList();
     }
 
@@ -177,6 +180,7 @@ public class SlopService {
                 turn.getStatus(),
                 turn.getAnsweredAt(),
                 turn.getResponder() != null,
+                questionImageOf(turn),
                 answerImageOf(turn));
     }
 
@@ -196,7 +200,7 @@ public class SlopService {
         chatTurnRepository.save(turn);
         addMember(turn.getChat(), user);
 
-        return new SlopDto(turn.getId(), questionOf(turn), turn.getDeadlineAt());
+        return new SlopDto(turn.getId(), questionOf(turn), turn.getDeadlineAt(), questionImageOf(turn));
     }
 
     @Transactional
@@ -318,6 +322,13 @@ public class SlopService {
                 .findFirstByTurnIdAndSenderIdOrderByIdAsc(turn.getId(), turn.getAsker().getId())
                 .map(Message::getContent)
                 .orElse("");
+    }
+
+    private String questionImageOf(ChatTurn turn) {
+        return messageRepository
+                .findFirstByTurnIdAndSenderIdOrderByIdAsc(turn.getId(), turn.getAsker().getId())
+                .map(Message::getImageUrl)
+                .orElse(null);
     }
 
     private String answerOf(ChatTurn turn) {
