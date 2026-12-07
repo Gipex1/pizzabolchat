@@ -33,7 +33,6 @@ public class UserService {
     private final AuthSessionRepository authSessionRepository;
     private final PasswordEncoder passwordEncoder;
 
-    // Регистрация
     @Transactional
     public User register(RegUser req) {
         if (userRepository.findByEmail(req.getEmail()) != null) {
@@ -51,7 +50,6 @@ public class UserService {
         Profile profile = new Profile();
         profile.setUser(user);
         profile.setUsername(req.getEmail().split("@")[0]);
-        profile.setAvatarUrl("#");
         profile.setRating(BigDecimal.ZERO);
 
         profileRepository.save(profile);
@@ -59,7 +57,6 @@ public class UserService {
         return user;
     }
 
-    // Авторизация
     public String login(String email, String password) {
         User user = checkCredentials(email, password);
 
@@ -70,7 +67,6 @@ public class UserService {
         return createSession(user, Duration.ofDays(30));
     }
 
-    // Авторизация администратора/модератора (короткая сессия)
     public String loginAdmin(String email, String password) {
         User user = checkCredentials(email, password);
 
@@ -116,7 +112,6 @@ public class UserService {
         return token;
     }
 
-    // Проверка токена и прав на админку
     @Transactional(readOnly = true)
     public User requireStaff(String token) {
         User user = getUserByToken(token);
@@ -132,7 +127,6 @@ public class UserService {
         return user;
     }
 
-    // Найти пользователя по токену
     @Transactional(readOnly = true)
     public User getUserByToken(String token) {
         if (token == null || token.isBlank()) {
@@ -158,13 +152,11 @@ public class UserService {
         }
     }
 
-    // Получить всех пользователей
     @Transactional(readOnly = true)
     public List<User> getAllUsers() {
         return userRepository.findAll();
     }
 
-    // Получить пользователя по ID
     @Transactional(readOnly = true)
     public User getUserById(Long id) {
         return userRepository.findById(id)
@@ -173,13 +165,11 @@ public class UserService {
                 );
     }
 
-    // Изменить email текущего пользователя
     @Transactional
     public void updateEmailByToken(String token, String newEmail) {
         updateEmail(getUserByToken(token).getId(), newEmail);
     }
 
-    // Изменить email
     @Transactional
     public User updateEmail(Long id, String newEmail) {
         User user = getUserById(id);
@@ -204,13 +194,11 @@ public class UserService {
         return userRepository.save(user);
     }
 
-    // Изменить пароль текущего пользователя
     @Transactional
     public void changePasswordByToken(String token, String oldPassword, String newPassword) {
         changePassword(getUserByToken(token).getId(), oldPassword, newPassword);
     }
 
-    // Изменить пароль
     @Transactional
     public void changePassword(
             Long id,
@@ -241,13 +229,11 @@ public class UserService {
         );
     }
 
-    // Удалить аккаунт текущего пользователя
     @Transactional
     public void deleteAccountByToken(String token, String password) {
         deleteAccount(getUserByToken(token).getId(), password);
     }
 
-    // Удалить аккаунт
     @Transactional
     public void deleteAccount(Long id, String password) {
         User user = getUserById(id);

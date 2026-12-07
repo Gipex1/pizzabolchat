@@ -27,9 +27,6 @@ public class Profile extends BaseEntity {
     @Column(name = "username", nullable = false, length = Integer.MAX_VALUE)
     private String username;
 
-    @Column(name = "avatar_url", length = Integer.MAX_VALUE)
-    private String avatarUrl;
-
     @Column(name = "rating", precision = 10, scale = 2)
     private BigDecimal rating;
 

@@ -19,22 +19,13 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-                // 1. Включаем CORS (используем настройки из твоего CorsConfig)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-
-                // 2. Отключаем CSRF (защиту от подделки запросов, для REST API она не нужна)
                 .csrf(AbstractHttpConfigurer::disable)
-
-                // Приложение использует собственные токены, а не HTTP Basic или форму Spring Security.
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
-
-                // 3. Настраиваем правила доступа
                 .authorizeHttpRequests(auth -> auth
-                        // Разрешаем всем желающим регистрироваться и логиниться
                         .requestMatchers("/api/users/register", "/api/users/login").permitAll()
-                        // Всё остальное (если надо) закрываем
-                        .anyRequest().permitAll() // Пока разрешим всё, чтобы не мешать тестам
+                        .anyRequest().permitAll()
                 );
 
         return http.build();
