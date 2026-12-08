@@ -8,7 +8,7 @@ public final class SlopDtos {
     private SlopDtos() {
     }
 
-    public record AskRequest(String question) {
+    public record AskRequest(String question, String imageUrl) {
     }
 
     public record AnswerRequest(String text, String imageUrl) {
@@ -17,15 +17,23 @@ public final class SlopDtos {
     public record RateRequest(boolean like) {
     }
 
-    public record SlopDto(Long id, String question, OffsetDateTime deadlineAt) {
+    public record ReportRequest(String reason) {
+    }
+
+    public record SlopDto(Long id, String question, OffsetDateTime deadlineAt, String questionImageUrl) {
     }
 
     public record MySlopDto(Long id, String question, String answer, String status,
-                            OffsetDateTime answeredAt, boolean claimed, String answerImageUrl) {
+                            OffsetDateTime answeredAt, boolean claimed,
+                            String questionImageUrl, String answerImageUrl,
+                            Long questionMessageId, Long answerMessageId,
+                            Long questionAuthorId, Long answerAuthorId,
+                            long answerLikes, long answerDislikes,
+                            boolean answerRatedByCurrentUser) {
     }
 
     public record AnswerEvent(Long turnId, Long messageId, String question, String answer,
-                              OffsetDateTime answeredAt, String imageUrl) {
+                              OffsetDateTime answeredAt, String imageUrl, Long responderId) {
     }
 
     public record HistoryMessage(String role, String content, OffsetDateTime createdAt,

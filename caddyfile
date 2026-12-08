@@ -9,10 +9,6 @@ pizzabolchat.ru, www.pizzabolchat.ru {
         reverse_proxy app:8080
     }
 
-    handle /anonchat/ws/* {
-        reverse_proxy app:8080
-    }
-
     handle {
         root * /srv
         file_server

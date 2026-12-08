@@ -1,6 +1,5 @@
 package com.example.pizzabolchat.config;
 
-import com.example.pizzabolchat.anonchat.AnonymousChatHandshakeInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
 import org.slf4j.Logger;
@@ -22,7 +21,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private static final Logger log = LoggerFactory.getLogger(WebSocketConfig.class);
 
     private final AuthChannelInterceptor authChannelInterceptor;
-    private final AnonymousChatHandshakeInterceptor anonymousChatHandshakeInterceptor;
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
@@ -40,15 +38,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
             }
         });
         registry.addEndpoint("/ws")
-                .setAllowedOriginPatterns(
-                        "https://pizzabolchat.ru",
-                        "https://www.pizzabolchat.ru",
-                        "http://109.120.133.51",
-                        "http://localhost:*",
-                        "http://127.0.0.1:*")
-                .withSockJS();
-        registry.addEndpoint("/anonchat/ws")
-                .addInterceptors(anonymousChatHandshakeInterceptor)
                 .setAllowedOriginPatterns(
                         "https://pizzabolchat.ru",
                         "https://www.pizzabolchat.ru",

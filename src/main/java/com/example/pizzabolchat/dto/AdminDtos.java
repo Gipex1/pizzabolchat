@@ -20,7 +20,8 @@ public final class AdminDtos {
             String email,
             boolean isBanned,
             String role,
-            LocalDateTime createdAt
+            LocalDateTime createdAt,
+            long pendingReports
     ) {
     }
 

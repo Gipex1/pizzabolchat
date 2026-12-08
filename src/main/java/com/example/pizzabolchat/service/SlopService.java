@@ -44,15 +44,18 @@ public class SlopService {
     private final ChatMemberRepository chatMemberRepository;
     private final MessageRepository messageRepository;
     private final ProfileRepository profileRepository;
+    private final RatingRepository ratingRepository;
     private final UserRepository userRepository;
     private final SimpMessagingTemplate messaging;
 
     @Transactional
-    public SlopDto ask(User user, String question) {
-        if (question == null || question.isBlank()) {
+    public SlopDto ask(User user, String question, String imageUrl) {
+        String normalizedText = question == null ? "" : question.trim();
+        String normalizedImageUrl = normalizeImageUrl(imageUrl);
+        if (normalizedText.isEmpty() && normalizedImageUrl == null) {
             throw new IllegalArgumentException("Вопрос не может быть пустым");
         }
-        if (question.length() > 444) {
+        if (normalizedText.length() > 444) {
             throw new IllegalArgumentException("Вопрос слишком длинный (максимум 444 символа)");
         }
 
@@ -78,13 +81,14 @@ public class SlopService {
         message.setChat(chat);
         message.setSender(user);
         message.setTurn(turn);
-        message.setContent(question.trim());
-        message.setMessageType("text");
+        message.setContent(normalizedText);
+        message.setImageUrl(normalizedImageUrl);
+        message.setMessageType(normalizedImageUrl == null ? "text" : "image");
         messageRepository.save(message);
 
         addMember(chat, user);
 
-        SlopDto dto = new SlopDto(turn.getId(), question.trim(), null);
+        SlopDto dto = new SlopDto(turn.getId(), normalizedText, null, normalizedImageUrl);
         messaging.convertAndSend("/topic/slops", dto);
         return dto;
     }
@@ -95,7 +99,7 @@ public class SlopService {
                 .findByStatusAndResponderIsNullAndDeadlineAtAfter(
                         "waiting", OffsetDateTime.now().minusSeconds(2))
                 .stream()
-                .map(turn -> new SlopDto(turn.getId(), questionOf(turn), null))
+                .map(turn -> new SlopDto(turn.getId(), questionOf(turn), null, questionImageOf(turn)))
                 .toList();
     }
 
@@ -115,7 +119,7 @@ public class SlopService {
         return chatTurnRepository
                 .findRecentByUserId(user.getId())
                 .stream()
-                .map(this::toMySlopDto)
+                .map(turn -> toMySlopDto(turn, user.getId()))
                 .toList();
     }
 
@@ -124,7 +128,16 @@ public class SlopService {
         return chatTurnRepository
                 .findMineByUserId(user.getId())
                 .stream()
-                .map(this::toMySlopDto)
+                .map(turn -> toMySlopDto(turn, user.getId()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<MySlopDto> askedBy(User user) {
+        return chatTurnRepository
+                .findAskedByUserId(user.getId())
+                .stream()
+                .map(turn -> toMySlopDto(turn, user.getId()))
                 .toList();
     }
 
@@ -169,15 +182,34 @@ public class SlopService {
                 OffsetDateTime.now().minusHours(ARCHIVE_AFTER_HOURS));
     }
 
-    private MySlopDto toMySlopDto(ChatTurn turn) {
+    private MySlopDto toMySlopDto(ChatTurn turn, Long currentUserId) {
+        Message question = messageRepository
+                .findFirstByTurnIdAndSenderIdOrderByIdAsc(turn.getId(), turn.getAsker().getId())
+                .orElse(null);
+        Message answer = turn.getResponder() == null
+                ? null
+                : messageRepository
+                        .findFirstByTurnIdAndSenderIdOrderByIdAsc(turn.getId(), turn.getResponder().getId())
+                        .orElse(null);
+
         return new MySlopDto(
                 turn.getId(),
-                questionOf(turn),
-                answerOf(turn),
+                question == null ? "" : question.getContent(),
+                answer == null || answer.getContent() == null || answer.getContent().isBlank()
+                        ? null
+                        : answer.getContent(),
                 turn.getStatus(),
                 turn.getAnsweredAt(),
                 turn.getResponder() != null,
-                answerImageOf(turn));
+                question == null ? null : question.getImageUrl(),
+                answer == null ? null : answer.getImageUrl(),
+                question == null ? null : question.getId(),
+                answer == null ? null : answer.getId(),
+                turn.getAsker().getId(),
+                turn.getResponder() == null ? null : turn.getResponder().getId(),
+                answer == null ? 0 : ratingRepository.countLikesByMessageId(answer.getId()),
+                answer == null ? 0 : ratingRepository.countDislikesByMessageId(answer.getId()),
+                answer != null && ratingRepository.existsByMessageIdAndUserId(answer.getId(), currentUserId));
     }
 
     @Transactional
@@ -196,7 +228,7 @@ public class SlopService {
         chatTurnRepository.save(turn);
         addMember(turn.getChat(), user);
 
-        return new SlopDto(turn.getId(), questionOf(turn), turn.getDeadlineAt());
+        return new SlopDto(turn.getId(), questionOf(turn), turn.getDeadlineAt(), questionImageOf(turn));
     }
 
     @Transactional
@@ -232,7 +264,7 @@ public class SlopService {
 
         push(turn.getAsker(), "/queue/answers", new AnswerEvent(
                 turn.getId(), answer.getId(), questionOf(turn), answer.getContent(),
-                turn.getAnsweredAt(), answer.getImageUrl()));
+                turn.getAnsweredAt(), answer.getImageUrl(), user.getId()));
     }
 
     private String normalizeImageUrl(String imageUrl) {
@@ -266,6 +298,25 @@ public class SlopService {
 
         for (ChatTurn turn : stale) {
             release(turn.getId(), turn.getResponder().getId());
+        }
+    }
+
+    @Scheduled(fixedDelay = 5000)
+    @Transactional
+    public void expireUnclaimed() {
+        List<ChatTurn> expired = chatTurnRepository
+                .findByStatusAndResponderIsNullAndDeadlineAtBefore("waiting", OffsetDateTime.now());
+
+        for (ChatTurn turn : expired) {
+            turn.setStatus("expired");
+            chatTurnRepository.save(turn);
+
+            Map<String, Object> event = Map.of(
+                    "type", "expired",
+                    "id", turn.getId(),
+                    "turnId", turn.getId());
+            messaging.convertAndSend("/topic/slops", event);
+            push(turn.getAsker(), "/queue/slop-expired", event);
         }
     }
 
@@ -318,6 +369,13 @@ public class SlopService {
                 .findFirstByTurnIdAndSenderIdOrderByIdAsc(turn.getId(), turn.getAsker().getId())
                 .map(Message::getContent)
                 .orElse("");
+    }
+
+    private String questionImageOf(ChatTurn turn) {
+        return messageRepository
+                .findFirstByTurnIdAndSenderIdOrderByIdAsc(turn.getId(), turn.getAsker().getId())
+                .map(Message::getImageUrl)
+                .orElse(null);
     }
 
     private String answerOf(ChatTurn turn) {

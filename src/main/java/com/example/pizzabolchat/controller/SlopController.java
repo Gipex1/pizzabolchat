@@ -2,11 +2,13 @@ package com.example.pizzabolchat.controller;
 
 import com.example.pizzabolchat.dto.SlopDtos.AnswerRequest;
 import com.example.pizzabolchat.dto.SlopDtos.AskRequest;
+import com.example.pizzabolchat.dto.SlopDtos.ReportRequest;
 import com.example.pizzabolchat.dto.SlopDtos.RateRequest;
 import com.example.pizzabolchat.exception.AuthException;
 import com.example.pizzabolchat.model.User;
 import com.example.pizzabolchat.service.ImageStorageService;
 import com.example.pizzabolchat.service.RatingService;
+import com.example.pizzabolchat.service.ReportService;
 import com.example.pizzabolchat.service.SlopService;
 import com.example.pizzabolchat.service.UserService;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +38,7 @@ public class SlopController {
     private final SlopService slopService;
     private final UserService userService;
     private final RatingService ratingService;
+    private final ReportService reportService;
     private final ImageStorageService imageStorageService;
 
     @PostMapping
@@ -44,7 +47,8 @@ public class SlopController {
             @RequestBody AskRequest request
     ) {
         try {
-            return ResponseEntity.ok(slopService.ask(current(authHeader), request.question()));
+            return ResponseEntity.ok(slopService.ask(
+                    current(authHeader), request.question(), request.imageUrl()));
         } catch (AuthException e) {
             return error(HttpStatus.UNAUTHORIZED, e.getMessage());
         } catch (IllegalStateException e) {
@@ -72,6 +76,17 @@ public class SlopController {
     ) {
         try {
             return ResponseEntity.ok(slopService.my(current(authHeader)));
+        } catch (AuthException e) {
+            return error(HttpStatus.UNAUTHORIZED, e.getMessage());
+        }
+    }
+
+    @GetMapping("/asked")
+    public ResponseEntity<?> asked(
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            return ResponseEntity.ok(slopService.askedBy(current(authHeader)));
         } catch (AuthException e) {
             return error(HttpStatus.UNAUTHORIZED, e.getMessage());
         }
@@ -211,6 +226,24 @@ public class SlopController {
         try {
             ratingService.rateMessage(current(authHeader), messageId, request.like());
             return ResponseEntity.ok(Map.of("massage", "Оценка сохранена"));
+        } catch (AuthException e) {
+            return error(HttpStatus.UNAUTHORIZED, e.getMessage());
+        } catch (IllegalStateException e) {
+            return error(HttpStatus.CONFLICT, e.getMessage());
+        } catch (IllegalArgumentException e) {
+            return error(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+    }
+
+    @PostMapping("/messages/{messageId}/report")
+    public ResponseEntity<?> report(
+            @PathVariable Long messageId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody ReportRequest request
+    ) {
+        try {
+            reportService.reportMessage(current(authHeader), messageId, request.reason());
+            return ResponseEntity.ok(Map.of("message", "Жалоба отправлена"));
         } catch (AuthException e) {
             return error(HttpStatus.UNAUTHORIZED, e.getMessage());
         } catch (IllegalStateException e) {

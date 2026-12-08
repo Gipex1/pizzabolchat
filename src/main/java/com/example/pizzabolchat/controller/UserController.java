@@ -46,7 +46,6 @@ public class UserController {
         return ResponseEntity.ok(Map.of("id", user.getId(), "email", user.getEmail()));
     }
 
-    // Получить профиль текущего пользователя по токену
     @GetMapping("/profile")
     public ResponseEntity<?> getMyProfile(@RequestHeader(value = "Authorization", required = false) String authHeader) {
         try {

@@ -76,7 +76,6 @@ public class AdminInitializer implements ApplicationRunner {
         Profile profile = new Profile();
         profile.setUser(user);
         profile.setUsername(email.split("@")[0]);
-        profile.setAvatarUrl("#");
         profile.setRating(BigDecimal.ZERO);
         profileRepository.save(profile);
     }
